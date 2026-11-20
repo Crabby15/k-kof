@@ -1,0 +1,52 @@
+[
+  {
+    "title": "[Bug] Akun demo hilang setelah aplikasi dimulai ulang",
+    "labels": ["bug", "release-candidate"],
+    "body": "## Masalah\nDaftar akun disimpan pada list statis di memori (`_accounts`), sehingga akun yang dibuat hilang setelah proses aplikasi ditutup.\n\n## Reproduksi\n1. Daftar menggunakan email dan kata sandi baru.\n2. Tutup paksa dan buka kembali aplikasi.\n3. Coba masuk dengan akun yang sama.\n\n## Hasil saat ini\nAplikasi menyatakan akun tidak ditemukan.\n\n## Hasil yang diharapkan\nAkun dikelola oleh backend autentikasi dan sesi dapat dipulihkan secara aman. Untuk build prototipe, tampilkan dengan jelas bahwa akun hanya sementara."
+  },
+  {
+    "title": "[Bug] Validasi email menerima alamat yang tidak valid",
+    "labels": ["bug", "release-candidate"],
+    "body": "## Masalah\nValidator login/daftar hanya mengecek apakah nilai mengandung `@`. Nilai seperti `@` atau `nama@` lolos validasi.\n\n## Reproduksi\n1. Buka formulir daftar.\n2. Isi email `@` dan kata sandi minimal enam karakter.\n3. Kirim formulir.\n\n## Hasil saat ini\nFormulir menerima nilai yang bukan alamat email valid.\n\n## Hasil yang diharapkan\nValidasi format email yang wajar di client dan validasi final oleh backend."
+  },
+  {
+    "title": "[Bug] Status pesanan hanya ditoggle antara pending dan confirmed",
+    "labels": ["bug", "release-candidate"],
+    "body": "## Masalah\nAksi perubahan status di daftar pesanan membalik `pending` ke `confirmed`, dan setiap status lain kembali ke `pending`. Ini memungkinkan status confirmed dibatalkan tanpa aturan alur.\n\n## Reproduksi\n1. Buat pesanan.\n2. Tandai sebagai dikonfirmasi.\n3. Buka menu tindakan pesanan dan pilih tindakan status lagi.\n\n## Hasil saat ini\nStatus kembali menjadi pending.\n\n## Hasil yang diharapkan\nSediakan transisi status yang eksplisit dan valid, dengan label tindakan yang mengikuti state machine pesanan."
+  },
+  {
+    "title": "[Bug] Semua pesanan memakai nama customer tetap",
+    "labels": ["bug", "release-candidate"],
+    "body": "## Masalah\nFormulir booking mengisi `customerName` dengan teks tetap `Demo customer`, bukan pengguna yang sedang masuk.\n\n## Reproduksi\n1. Daftar/masuk memakai nama apa pun.\n2. Buat pesanan.\n3. Periksa data pesanan tersimpan.\n\n## Hasil saat ini\nNama customer selalu Demo customer.\n\n## Hasil yang diharapkan\nBooking mengambil identitas dari sesi akun yang tervalidasi dan menyimpan ID pengguna, bukan mengandalkan nama tetap dari client."
+  },
+  {
+    "title": "[Bug] Lokasi berhasil didapat tetapi tidak diterapkan ke pencarian",
+    "labels": ["bug", "release-candidate"],
+    "body": "## Masalah\nTombol lokasi mengambil koordinat lalu hanya menampilkan snackbar. Koordinat tidak disimpan atau diteruskan ke pencarian/ranking; data jarak layanan juga nilai statis.\n\n## Reproduksi\n1. Berikan izin lokasi.\n2. Tekan Gunakan lokasi saya.\n3. Bandingkan hasil pencarian sebelum dan sesudah.\n\n## Hasil saat ini\nHasil dan jarak tidak berubah.\n\n## Hasil yang diharapkan\nGunakan koordinat untuk filter/ranking dengan persetujuan pengguna, atau ubah label agar tidak mengklaim lokasi digunakan untuk pencarian."
+  },
+  {
+    "title": "[Feature] Ganti autentikasi demo dengan backend dan sesi persisten",
+    "labels": ["enhancement", "release-candidate"],
+    "body": "## Tujuan\nSediakan autentikasi produksi yang menyimpan akun secara aman dan memulihkan sesi setelah restart.\n\n## Kriteria penerimaan\n- Integrasi backend auth dikonfigurasi melalui environment yang aman.\n- Password tidak disimpan oleh aplikasi sebagai teks biasa.\n- Login, daftar, logout, dan pemulihan sesi ditangani dengan state loading/error.\n- Dokumen setup dan kebijakan data diperbarui."
+  },
+  {
+    "title": "[Feature] Tambahkan alur lupa kata sandi yang berfungsi",
+    "labels": ["enhancement", "release-candidate"],
+    "body": "## Tujuan\nTombol Lupa kata sandi saat ini hanya menampilkan pesan bahwa backend perlu dihubungkan.\n\n## Kriteria penerimaan\n- Pengguna dapat meminta email pemulihan.\n- Tampilkan konfirmasi generik dan error yang aman.\n- Tambahkan state loading dan pengujian widget untuk alur."
+  },
+  {
+    "title": "[Feature] Implementasikan chat customer dan penyedia jasa",
+    "labels": ["enhancement", "release-candidate"],
+    "body": "## Tujuan\nGanti halaman Chat placeholder dengan percakapan terkait pesanan.\n\n## Kriteria penerimaan\n- Percakapan hanya dapat dibuka oleh customer dan penyedia yang terkait booking.\n- Pesan tersimpan di backend dan mendukung status terkirim/dibaca.\n- Empty, loading, offline, dan error state tersedia.\n- Aturan akses diuji di backend."
+  },
+  {
+    "title": "[Feature] Tambahkan profil penyedia dan CRUD layanan",
+    "labels": ["enhancement", "release-candidate"],
+    "body": "## Tujuan\nLayanan saat ini berasal dari daftar demo statis dan pengguna belum dapat mengelola profil atau layanannya.\n\n## Kriteria penerimaan\n- Penyedia dapat membuat, mengubah, dan menghapus layanan miliknya.\n- Profil memuat deskripsi, area layanan, tarif, dan portofolio.\n- Backend memvalidasi kepemilikan dan input.\n- Pencarian membaca data layanan yang tersimpan."
+  },
+  {
+    "title": "[Feature] Tambahkan rating dan ulasan setelah pesanan selesai",
+    "labels": ["enhancement", "release-candidate"],
+    "body": "## Tujuan\nTambahkan reputasi penyedia berbasis pengalaman transaksi yang selesai.\n\n## Kriteria penerimaan\n- Hanya customer pada booking selesai dapat mengirim satu ulasan.\n- Rating dibatasi 1–5 dan teks memiliki batas panjang.\n- Rating agregat dihitung dari ulasan tersimpan.\n- Pengguna dapat melaporkan ulasan yang melanggar aturan."
+  }
+]

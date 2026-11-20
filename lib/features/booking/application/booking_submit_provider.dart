@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../services/application/service_providers.dart';
 import '../domain/booking_request.dart';
 
@@ -19,5 +20,15 @@ class BookingSubmitNotifier extends Notifier<AsyncValue<void>> {
     state = await AsyncValue.guard(
       () => ref.read(serviceRepositoryProvider).createBooking(request),
     );
+    if (state.hasError) {
+      AppLogger.error(
+        'Booking save failed',
+        name: 'booking',
+        error: state.error,
+        stackTrace: state.stackTrace,
+      );
+    } else {
+      AppLogger.info('Booking saved', name: 'booking');
+    }
   }
 }

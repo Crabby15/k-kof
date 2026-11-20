@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
+import 'core/logging/app_logger.dart';
 import 'features/booking/presentation/booking_page.dart';
 import 'features/booking/presentation/booking_list_page.dart';
 import 'features/services/data/service_repository.dart';
@@ -356,10 +357,12 @@ class HomePage extends StatelessWidget {
 
   Future<void> _showLocation(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
+    AppLogger.info('Location lookup requested', name: 'location');
     messenger.showSnackBar(
         const SnackBar(content: Text('Memeriksa izin dan lokasi...')));
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
+        AppLogger.warning('Location services are disabled', name: 'location');
         messenger.showSnackBar(const SnackBar(
             content: Text(
                 'Layanan lokasi mati. Aktifkan lokasi atau lanjutkan tanpa lokasi.')));
@@ -367,6 +370,7 @@ class HomePage extends StatelessWidget {
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        AppLogger.warning('Location permission denied', name: 'location');
         permission = await Geolocator.requestPermission();
       }
       if (permission == LocationPermission.denied) {
@@ -376,6 +380,8 @@ class HomePage extends StatelessWidget {
         return;
       }
       if (permission == LocationPermission.deniedForever) {
+        AppLogger.warning('Location permission permanently denied',
+            name: 'location');
         messenger.showSnackBar(const SnackBar(
             content: Text(
                 'Izin lokasi diblokir. Ubah izin aplikasi di Pengaturan.')));
@@ -386,13 +392,16 @@ class HomePage extends StatelessWidget {
             accuracy: LocationAccuracy.medium,
             timeLimit: Duration(seconds: 12)),
       );
+      AppLogger.info('Location lookup succeeded', name: 'location');
       if (!context.mounted) {
         return;
       }
       messenger.showSnackBar(SnackBar(
           content: Text(
               'Lokasi ditemukan (${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}). Digunakan untuk mencari jasa sekitar.')));
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLogger.warning('Location lookup failed',
+          name: 'location', error: error, stackTrace: stackTrace);
       if (context.mounted) {
         messenger.showSnackBar(const SnackBar(
             content: Text(
