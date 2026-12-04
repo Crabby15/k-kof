@@ -1,0 +1,79 @@
+name: P11 CI and deploy
+
+on:
+  push:
+    branches: [v1.0_dev, V1.1]
+  pull_request:
+    branches: [v1.0_dev, V1.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Run unit and widget tests
+        run: flutter test --machine > test-results.json
+      - name: Enforce P11 test gate (200 passing tests)
+        if: always()
+        shell: bash
+        run: python3 scripts/check_test_results.py test-results.json 200
+      - name: Upload test evidence and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p11-test-evidence-${{ github.run_number }}
+          path: |
+            test-results.json
+            screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+  build:
+    needs: unit-tests
+    if: needs.unit-tests.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Android APK
+        run: flutter build apk --release
+      - name: Build Flutter Web for GitHub Pages
+        run: flutter build web --release --base-href "/k-kof/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jasa-dekat-release-${{ github.run_number }}
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/web/**
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/V1.1' && github.event_name == 'push'
+        with:
+          path: build/web
+
+  deploy-live:
+    needs: build
+    if: needs.build.result == 'success' && github.ref == 'refs/heads/V1.1' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
