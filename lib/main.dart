@@ -28,7 +28,8 @@ void main() {
     return true;
   };
   runZonedGuarded(
-    () => runApp(const ProviderScope(child: JasaDekatApp())),
+    () => runApp(
+        const _RuntimeLogging(child: ProviderScope(child: JasaDekatApp()))),
     (error, stackTrace) => AppLogger.error(
       'Unhandled asynchronous error',
       error: error,
@@ -36,4 +37,37 @@ void main() {
       name: 'runtime',
     ),
   );
+}
+
+class _RuntimeLogging extends StatefulWidget {
+  const _RuntimeLogging({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RuntimeLogging> createState() => _RuntimeLoggingState();
+}
+
+class _RuntimeLoggingState extends State<_RuntimeLogging>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    AppLogger.info('Application lifecycle changed: ${state.name}',
+        name: 'lifecycle');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

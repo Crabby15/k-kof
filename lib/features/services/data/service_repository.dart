@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../booking/domain/booking_request.dart';
 import '../domain/service_item.dart';
 
@@ -29,12 +30,20 @@ class DemoServiceRepository implements ServiceRepository {
 
   @override
   Future<List<BookingRequest>> fetchBookings() async {
-    final raw = (await _store).getString(_bookingsKey);
-    if (raw == null) return [];
-    final rows = jsonDecode(raw) as List<dynamic>;
-    return rows
-        .map((row) => BookingRequest.fromJson(row as Map<String, dynamic>))
-        .toList();
+    try {
+      final raw = (await _store).getString(_bookingsKey);
+      if (raw == null) return [];
+      final rows = jsonDecode(raw) as List<dynamic>;
+      final bookings = rows
+          .map((row) => BookingRequest.fromJson(row as Map<String, dynamic>))
+          .toList();
+      AppLogger.info('Bookings loaded: ${bookings.length}', name: 'storage');
+      return bookings;
+    } catch (error, stackTrace) {
+      AppLogger.error('Failed to load bookings',
+          name: 'storage', error: error, stackTrace: stackTrace);
+      rethrow;
+    }
   }
 
   Future<void> _save(List<BookingRequest> rows) async =>
@@ -43,6 +52,7 @@ class DemoServiceRepository implements ServiceRepository {
   @override
   Future<List<ServiceItem>> fetchServices() async {
     await Future<void>.delayed(const Duration(milliseconds: 350));
+    AppLogger.info('Services loaded: ${_services.length}', name: 'services');
     return List.unmodifiable(_services);
   }
 
