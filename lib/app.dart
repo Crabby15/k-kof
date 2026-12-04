@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'core/logging/app_logger.dart';
 import 'features/booking/presentation/booking_page.dart';
@@ -103,7 +107,8 @@ class _AuthPageState extends State<AuthPage> {
 
   void _openHome(String name) {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => HomePage(name: name)),
+      MaterialPageRoute<void>(
+          builder: (_) => HomePage(name: name, email: _email.text.trim())),
     );
   }
 
@@ -352,8 +357,9 @@ class _AuthTab extends StatelessWidget {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.name});
+  const HomePage({super.key, required this.name, required this.email});
   final String name;
+  final String email;
 
   Future<void> _showLocation(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -590,7 +596,7 @@ class HomePage extends StatelessWidget {
               ));
             } else if (index == 3) {
               Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => _InfoPage(title: 'Profil', message: name),
+                builder: (_) => ProfilePage(name: name, email: email),
               ));
             }
           },
@@ -617,6 +623,197 @@ void _openCategory(BuildContext context, String category) {
   Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => const ServiceSearchPage(),
   ));
+}
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key, required this.name, required this.email});
+  final String name;
+  final String email;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final _picker = ImagePicker();
+  String _name = '';
+  String _email = '';
+  String _phone = '';
+  String _location = '';
+  Uint8List? _photo;
+  String get _key => 'profile.${widget.email.toLowerCase()}';
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.name;
+    _email = widget.email;
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _name = prefs.getString('$_key.name') ?? widget.name;
+      _email = prefs.getString('$_key.email') ?? widget.email;
+      _phone = prefs.getString('$_key.phone') ?? '';
+      _location = prefs.getString('$_key.location') ?? '';
+      final encoded = prefs.getString('$_key.photo');
+      if (encoded != null) _photo = base64Decode(encoded);
+    });
+  }
+
+  Future<void> _choosePhoto() async {
+    final image = await _picker.pickImage(
+        source: ImageSource.gallery, maxWidth: 800, imageQuality: 85);
+    if (image == null) return;
+    final bytes = await image.readAsBytes();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_key.photo', base64Encode(bytes));
+    if (mounted) setState(() => _photo = bytes);
+  }
+
+  Future<void> _editProfile() async {
+    final name = TextEditingController(text: _name);
+    final email = TextEditingController(text: _email);
+    final phone = TextEditingController(text: _phone);
+    final location = TextEditingController(text: _location);
+    final formKey = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ubah profil'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Nama'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Nama wajib diisi'
+                      : null),
+              const SizedBox(height: 12),
+              TextFormField(
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (value) => value == null || !value.contains('@')
+                      ? 'Email tidak valid'
+                      : null),
+              const SizedBox(height: 12),
+              TextFormField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration:
+                      const InputDecoration(labelText: 'Nomor telepon')),
+              const SizedBox(height: 12),
+              TextFormField(
+                  controller: location,
+                  decoration: const InputDecoration(labelText: 'Lokasi')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal')),
+          FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(context, true);
+                }
+              },
+              child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_key.name', name.text.trim());
+      await prefs.setString('$_key.email', email.text.trim());
+      await prefs.setString('$_key.phone', phone.text.trim());
+      await prefs.setString('$_key.location', location.text.trim());
+      if (mounted) {
+        setState(() {
+          _name = name.text.trim();
+          _email = email.text.trim();
+          _phone = phone.text.trim();
+          _location = location.text.trim();
+        });
+      }
+    }
+    name.dispose();
+    email.dispose();
+    phone.dispose();
+    location.dispose();
+  }
+
+  void _logout() => Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const AuthPage()),
+        (route) => false,
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Profil')),
+        body: ListView(padding: const EdgeInsets.all(24), children: [
+          Center(
+              child: Column(children: [
+            Stack(alignment: Alignment.bottomRight, children: [
+              CircleAvatar(
+                  radius: 54,
+                  backgroundColor: const Color(0xFFE8EEFF),
+                  backgroundImage: _photo == null ? null : MemoryImage(_photo!),
+                  child: _photo == null
+                      ? Text(_name.isEmpty ? '?' : _name[0].toUpperCase(),
+                          style: const TextStyle(
+                              fontSize: 36,
+                              color: _blue,
+                              fontWeight: FontWeight.bold))
+                      : null),
+              IconButton.filled(
+                  onPressed: _choosePhoto,
+                  tooltip: 'Pilih foto profil',
+                  icon: const Icon(Icons.camera_alt_outlined, size: 18)),
+            ]),
+            const SizedBox(height: 14),
+            Text(_name,
+                style: const TextStyle(
+                    fontSize: 22, fontWeight: FontWeight.bold, color: _ink)),
+          ])),
+          const SizedBox(height: 28),
+          _profileItem(Icons.email_outlined, 'Email', _email),
+          _profileItem(Icons.phone_outlined, 'Nomor telepon',
+              _phone.isEmpty ? 'Belum ditambahkan' : _phone),
+          _profileItem(Icons.location_on_outlined, 'Lokasi',
+              _location.isEmpty ? 'Belum ditambahkan' : _location),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+              onPressed: _editProfile,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Ubah profil')),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+              onPressed: _logout,
+              icon: const Icon(Icons.logout),
+              label: const Text('Keluar akun'),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.red)),
+          const SizedBox(height: 12),
+          const Text('Profil disimpan di perangkat ini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF718096), fontSize: 12)),
+        ]),
+      );
+
+  Widget _profileItem(IconData icon, String label, String value) => ListTile(
+        leading: Icon(icon, color: _blue),
+        title: Text(label,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF718096))),
+        subtitle:
+            Text(value, style: const TextStyle(fontSize: 15, color: _ink)),
+      );
 }
 
 class _InfoPage extends StatelessWidget {
