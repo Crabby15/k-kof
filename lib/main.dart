@@ -3,11 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'app.dart';
 import 'core/logging/app_logger.dart';
+import 'core/supabase/supabase_config.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (isSupabaseConfigured) {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabasePublishableKey,
+    );
+    AppLogger.info('Supabase initialized', name: 'startup');
+  } else {
+    AppLogger.warning(
+      'Supabase keys are missing; using local demo data',
+      name: 'startup',
+    );
+  }
   AppLogger.info('Application startup', name: 'lifecycle');
   FlutterError.onError = (details) {
     FlutterError.presentError(details);

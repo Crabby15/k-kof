@@ -131,23 +131,28 @@ class _BookingPageState extends ConsumerState<BookingPage> {
                     const SizedBox(height: 6),
                     const Text('Pilih layanan dan waktu yang kamu inginkan.'),
                     const SizedBox(height: 24),
-                    DropdownButtonFormField<ServiceItem>(
+                    DropdownButtonFormField<String>(
                       key: const Key('booking-service-field'),
-                      initialValue: selected,
+                      initialValue: selected?.id,
                       decoration: const InputDecoration(
                         labelText: 'Layanan',
                         prefixIcon: Icon(Icons.handyman_outlined),
                       ),
                       items: items
-                          .map((service) => DropdownMenuItem(
-                                value: service,
+                          .map((service) => DropdownMenuItem<String>(
+                                value: service.id,
                                 child: Text(service.title),
                               ))
                           .toList(),
                       onChanged: isSubmitting
                           ? null
-                          : (service) =>
-                              setState(() => _selectedService = service),
+                          : (serviceId) => setState(() {
+                                _selectedService = serviceId == null
+                                    ? null
+                                    : items.firstWhere(
+                                        (item) => item.id == serviceId,
+                                      );
+                              }),
                       validator: (value) =>
                           value == null ? 'Pilih layanan' : null,
                     ),

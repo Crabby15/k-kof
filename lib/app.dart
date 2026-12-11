@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'core/logging/app_logger.dart';
+import 'core/supabase/supabase_config.dart';
 import 'features/booking/presentation/booking_page.dart';
 import 'features/booking/presentation/booking_list_page.dart';
 import 'features/services/data/service_repository.dart';
@@ -70,6 +72,24 @@ class _AuthPageState extends State<AuthPage> {
   final _password = TextEditingController();
   bool _isLogin = true;
   bool _hidePassword = true;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isSupabaseConfigured) {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final name = user.userMetadata?['full_name'] as String? ??
+              user.email?.split('@').first ??
+              'Pengguna';
+          _openHome(name, user.email ?? '');
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -79,14 +99,54 @@ class _AuthPageState extends State<AuthPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final email = _email.text.trim().toLowerCase();
     final password = _password.text;
+    if (isSupabaseConfigured) {
+      setState(() => _isSubmitting = true);
+      try {
+        final auth = Supabase.instance.client.auth;
+        if (_isLogin) {
+          final response = await auth.signInWithPassword(
+            email: email,
+            password: password,
+          );
+          final user = response.user;
+          if (user == null) throw StateError('Login tidak menghasilkan user.');
+          final name = user.userMetadata?['full_name'] as String? ??
+              user.email?.split('@').first ??
+              'Pengguna';
+          _openHome(name, user.email ?? email);
+        } else {
+          final name = _name.text.trim();
+          final response = await auth.signUp(
+            email: email,
+            password: password,
+            data: {'full_name': name},
+          );
+          if (response.session == null) {
+            setState(() => _isLogin = true);
+            _message('Akun dibuat. Cek email untuk konfirmasi, lalu masuk.');
+          } else {
+            _openHome(name, email);
+          }
+        }
+      } catch (error, stackTrace) {
+        AppLogger.error('Supabase authentication failed',
+            name: 'auth', error: error, stackTrace: stackTrace);
+        _message(error is AuthException
+            ? error.message
+            : 'Autentikasi gagal. Periksa koneksi dan coba lagi.');
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
+      return;
+    }
     if (_isLogin) {
       for (final account in _accounts) {
         if (account.email == email && account.password == password) {
-          _openHome(account.name);
+          _openHome(account.name, account.email);
           return;
         }
       }
@@ -99,16 +159,16 @@ class _AuthPageState extends State<AuthPage> {
     }
     final name = _name.text.trim();
     _accounts.add(_Account(name, email, password));
-    _openHome(name);
+    _openHome(name, email);
   }
 
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  void _openHome(String name) {
+  void _openHome(String name, String email) {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-          builder: (_) => HomePage(name: name, email: _email.text.trim())),
+          builder: (_) => HomePage(name: name, email: email)),
     );
   }
 
@@ -242,16 +302,24 @@ class _AuthPageState extends State<AuthPage> {
                             ),
                           const SizedBox(height: 12),
                           FilledButton(
-                            onPressed: _submit,
+                            onPressed: _isSubmitting ? null : _submit,
                             style: FilledButton.styleFrom(
                               backgroundColor: _blue,
                               minimumSize: const Size.fromHeight(54),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14)),
                             ),
-                            child: Text(_isLogin ? 'Masuk' : 'Buat akun',
-                                style: const TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.w700)),
+                            child: _isSubmitting
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : Text(_isLogin ? 'Masuk' : 'Buat akun',
+                                    style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700)),
                           ),
                         ],
                       ),
@@ -356,6 +424,28 @@ class _AuthTab extends StatelessWidget {
       );
 }
 
+Future<void> _signOutAndReturn(BuildContext context) async {
+  if (isSupabaseConfigured) {
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (error, stackTrace) {
+      AppLogger.error('Sign out failed',
+          name: 'auth', error: error, stackTrace: stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal keluar. Coba lagi.')),
+        );
+      }
+      return;
+    }
+  }
+  if (!context.mounted) return;
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute<void>(builder: (_) => const AuthPage()),
+    (route) => false,
+  );
+}
+
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.name, required this.email});
   final String name;
@@ -436,13 +526,9 @@ class HomePage extends StatelessWidget {
                         icon: const Icon(Icons.notifications_none_rounded)),
                     PopupMenuButton<String>(
                       tooltip: 'Akun',
-                      onSelected: (value) {
+                      onSelected: (value) async {
                         if (value == 'logout') {
-                          Navigator.of(context).pushAndRemoveUntil(
-                            MaterialPageRoute<void>(
-                                builder: (_) => const AuthPage()),
-                            (route) => false,
-                          );
+                          await _signOutAndReturn(context);
                         }
                       },
                       itemBuilder: (_) => const [
@@ -750,10 +836,7 @@ class _ProfilePageState extends State<ProfilePage> {
     location.dispose();
   }
 
-  void _logout() => Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const AuthPage()),
-        (route) => false,
-      );
+  Future<void> _logout() => _signOutAndReturn(context);
 
   @override
   Widget build(BuildContext context) => Scaffold(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/logging/app_logger.dart';
 import '../../booking/domain/booking_request.dart';
@@ -12,6 +13,84 @@ abstract interface class ServiceRepository {
   Future<List<BookingRequest>> fetchBookings();
   Future<void> updateBooking(BookingRequest request);
   Future<void> deleteBooking(String id);
+}
+
+/// Supabase-backed repository for the `services` and `bookings` tables.
+class SupabaseServiceRepository implements ServiceRepository {
+  SupabaseServiceRepository(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  Future<List<ServiceItem>> fetchServices() async {
+    final rows = await _client
+        .from('services')
+        .select('id, category, title, price_label, rating, distance_label')
+        .eq('is_active', true)
+        .order('title');
+    return rows
+        .map((row) => ServiceItem(
+              id: row['id'] as String,
+              category: row['category'] as String,
+              title: row['title'] as String,
+              priceLabel: row['price_label'] as String,
+              rating: (row['rating'] as num).toDouble(),
+              distance: row['distance_label'] as String,
+            ))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> createBooking(BookingRequest request) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw StateError('Login diperlukan untuk membuat booking.');
+    }
+    await _client.from('bookings').insert({
+      'id': request.id,
+      'service_id': request.serviceId,
+      'customer_id': user.id,
+      'customer_name': request.customerName,
+      'scheduled_at': request.scheduledAt.toUtc().toIso8601String(),
+      'note': request.note,
+      'status': request.status,
+      'created_at': request.createdAt.toUtc().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<List<BookingRequest>> fetchBookings() async {
+    final rows = await _client
+        .from('bookings')
+        .select(
+            'id, service_id, customer_name, scheduled_at, note, status, created_at')
+        .order('created_at', ascending: false);
+    return rows
+        .map((row) => BookingRequest(
+              id: row['id'] as String,
+              serviceId: row['service_id'] as String,
+              customerName: row['customer_name'] as String,
+              scheduledAt: DateTime.parse(row['scheduled_at'] as String),
+              note: row['note'] as String,
+              status: row['status'] as String,
+              createdAt: DateTime.parse(row['created_at'] as String),
+            ))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> updateBooking(BookingRequest request) async {
+    await _client.from('bookings').update({
+      'scheduled_at': request.scheduledAt.toUtc().toIso8601String(),
+      'note': request.note,
+      'status': request.status,
+    }).eq('id', request.id);
+  }
+
+  @override
+  Future<void> deleteBooking(String id) async {
+    await _client.from('bookings').delete().eq('id', id);
+  }
 }
 
 /// Local demo repository. Replace with Supabase implementation when configured.

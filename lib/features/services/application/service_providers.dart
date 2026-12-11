@@ -1,10 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/supabase/supabase_config.dart';
 import '../data/service_repository.dart';
 import '../domain/service_item.dart';
 
 final serviceRepositoryProvider = Provider<ServiceRepository>(
-  (ref) => DemoServiceRepository(),
+  (ref) => isSupabaseConfigured
+      ? SupabaseServiceRepository(Supabase.instance.client)
+      : DemoServiceRepository(),
 );
 
 final serviceSearchQueryProvider = StateProvider<String>((ref) => '');
