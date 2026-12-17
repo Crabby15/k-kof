@@ -1,0 +1,18 @@
+workflows:
+  android-apk:
+    name: JasaDekat Android APK
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      groups:
+        - supabase
+    scripts:
+      - name: Install Flutter dependencies
+        script: flutter pub get
+      - name: Build release APK
+        script: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
